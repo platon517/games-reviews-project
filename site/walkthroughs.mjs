@@ -175,26 +175,6 @@ curl -i -c "$COOKIE_FILE" http://localhost:3000/api/auth/login -H 'Origin: http:
 curl -i -b "$COOKIE_FILE" http://localhost:3000/api/auth/me
 rm "$COOKIE_FILE"`,'macOS · Terminal'),
 ], 'Вход → 200 и HttpOnly cookie; /me с cookie → 200, без неё → 401. После logout cookie исчезает, но ранее скопированный токен сам не отзывается.', '403 → сравните Origin и PUBLIC_ORIGIN буквально. 401 с cookie → проверьте имя, срок и параметры подписи.', 'Добавьте тесты на неверный пароль, истёкший JWT, чужой Origin и выход.'),
-catalog:l('Найти игру по названию через свой API и получить описание и URL обложки.',
-'Для начала ключ не нужен. Наш Nest API подключится к каталогу через адаптер: одну и ту же функцию сможет реализовать фикстура или IGDB. Steam не используем.',
-[
-s('Сначала возвращаем тестовую игру','В apps/api/src/catalog создайте catalog-provider.ts. Интерфейс специально повторяет форму, удобную нашему приложению, а не формат IGDB. Создайте FixtureCatalogProvider с массивом из 2–3 игр. search сравнивает title.toLowerCase() с query, get ищет externalId.',`export type CatalogGame = {
-  externalId: string; title: string;
-  description: string | null; coverUrl: string | null;
-};
-export interface CatalogProvider {
-  search(query: string): Promise<CatalogGame[]>;
-  get(externalId: string): Promise<CatalogGame | null>;
-}`,'Файл · catalog-provider.ts'),
-s('Открываем поиск','Создайте CatalogModule, CatalogService и CatalogController. Через токен провайдера и useClass подключите фикстуру. В controller @Get("search") читайте q через @Query("q"), обрезайте края. Разрешите от 2 до 80 символов; пока ограничьте запрос буквами, цифрами, пробелом и дефисом. Возвращайте первые 10 результатов.',`curl -i 'http://localhost:3000/api/catalog/search?q=Demo'`,'macOS · Terminal'),
-s('Подключаем настоящий IGDB','По инструкции IGDB зарегистрируйте confidential app в Twitch Developer Console. В .env: IGDB_CLIENT_ID и IGDB_CLIENT_SECRET. Обменяйте их на токен через POST https://id.twitch.tv/oauth2/token с grant_type=client_credentials. Обрабатывайте !response.ok, не логируйте тело с секретами; держите токен на сервере до expires_in минус 60 секунд.',`POST https://api.igdb.com/v4/games
-Client-ID: <app client id>
-Authorization: Bearer <app token>
-
-fields id,name,summary,cover.image_id; search "Portal"; limit 10;`,'Пример запроса из Nest, не из браузера'),
-s('Переводим ответ в наш формат','id → String(id), name → title, summary может отсутствовать. Для cover.image_id стройте https://images.igdb.com/igdb/image/upload/t_cover_big/IMAGE_ID.jpg; если поля нет, отдавайте null. Для get используйте where id = … и limit 1, сначала проверьте, что id состоит только из цифр. Ограничьте время fetch через AbortSignal.timeout(4000); 429 и недоступность переводите в понятную 503. Кешируйте результаты по запросу и не превышайте лимиты IGDB.'),
-s('Тестируем отдельно от внешней сети','Храните CATALOG_PROVIDER=fixture для CI. В тестах клиента IGDB подменяйте fetch: задайте ответ без cover, затем 429 и тайм-аут. Проверьте, что сервер не отдаёт ключ или токен. Для доступности уроков реальные ключи не обязательны.'),
-], 'Поиск Demo возвращает фикстуру. После выбора IGDB поиск Portal возвращает имя, описание (или null) и URL обложки (или null).', '401 от IGDB → проверьте Client-ID и Bearer; браузерная ошибка CORS → перенесите вызов IGDB в Nest; пусто на фикстуре → проверьте регистр/название.', 'Добавьте тест на q длиной один символ (400), поиск без совпадений (200 и []) и результат без картинки.'),
 games:l('Добавить найденную игру в нашу БД и получить карточку по локальному id.',
 'Умеете искать через CatalogProvider и входить. Пользователь не обязан знать id внешнего каталога; список хранит внешний id, а отзывы используют наш.',
 [
@@ -210,9 +190,9 @@ return prisma.game.upsert({
     description: game.description, coverUrl: game.coverUrl },
   update: {},
 });`,'GamesService · основной алгоритм'),
-s('Делаем два маршрута','POST /api/games/import защищён guard и Origin-проверкой, принимает {"externalId":"demo-1"}. GET /api/games/:id открыт. Для GET используйте findUnique по локальному id, 404 если пусто. Отдавайте id, title, description, coverUrl; не используйте IGDB при чтении из БД.'),
-s('Проверяем дубликаты и чтение','В e2e войдите через request.agent и используйте Origin. Отправьте два импорта одной игры; ответы должны указывать на одну строку Game. Если ваш Prisma upsert сталкивается с P2002 при параллельных вызовах, перехватите конфликт и перечитайте строку. GET должен работать при недоступном IGDB.'),
-], 'POST от гостя даёт 401; вошедший получает локальный id. GET /api/games/<id> отдаёт карточку.', 'Ищете по id из IGDB, а GET отвечает 404? Для GET нужен id из ответа импорта, не externalId.', 'Проверьте неизвестный externalId (404) и два параллельных импорта (одна строка).'),
+s('Делаем два маршрута','POST /api/games/import защищён guard и Origin-проверкой, принимает {"externalId":"demo-1"}. GET /api/games/:id открыт. Для GET используйте findUnique по локальному id, 404 если пусто. Отдавайте id, title, description, coverUrl; не используйте RAWG при чтении из БД.'),
+s('Проверяем дубликаты и чтение','В e2e войдите через request.agent и используйте Origin. Отправьте два импорта одной игры; ответы должны указывать на одну строку Game. Если ваш Prisma upsert сталкивается с P2002 при параллельных вызовах, перехватите конфликт и перечитайте строку. GET должен работать при недоступном RAWG.'),
+], 'POST от гостя даёт 401; вошедший получает локальный id. GET /api/games/<id> отдаёт карточку.', 'Ищете по id из RAWG, а GET отвечает 404? Для GET нужен id из ответа импорта, не externalId.', 'Проверьте неизвестный externalId (404) и два параллельных импорта (одна строка).'),
 'write-review':l('Сохранить текст и оценку от вошедшего пользователя для одной игры.',
 'Нужны User, Game, JWT guard. Автор приходит из проверенного токена, а не из поля формы.',
 [
@@ -329,7 +309,7 @@ s('Обновляем данные после записи','После 201 сб
   queryClient.invalidateQueries({ queryKey: ['reviews','author',username] }),
 ]);`,'Фрагмент · onSuccess формы'),
 ], 'Поиск → импорт → игра → отзыв. Отзыв появляется во всех трёх списках.', '404 → используйте id из импорта; 400 → числовой рейтинг и достаточная длина; 409 → обзор уже есть.', 'Пройдите путь гостем и автором, затем попробуйте отправить обзор второй раз.'),
-ci:l('Запустить проверки GitHub Actions на чистой PostgreSQL без ключей IGDB.',
+ci:l('Запустить проверки GitHub Actions на чистой PostgreSQL без ключей RAWG.',
 'CI — отдельный компьютер. На нём нет вашей БД и .env; зависимости и схема должны восстанавливаться из Git.',
 [
 s('Повторяем команды локально','Укажите тестовый DATABASE_URL и CATALOG_PROVIDER=fixture в тестовой среде; никогда не направляйте e2e в dev или production. Node 22 и корневой package-lock нужны всем.',`npm ci

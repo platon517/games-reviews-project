@@ -1,5 +1,4 @@
-import { lessons, modules } from './lessons.mjs';
-import { walkthroughs, extraLinks } from './walkthroughs.mjs';
+import { lessons, modules, walkthroughs, lessonMeta } from './curriculum.mjs';
 import { KEY, readProgress, writeProgress } from './progress.mjs';
 
 const ids = lessons.map(([id]) => id);
@@ -102,10 +101,13 @@ function stepList(steps) {
 function renderLesson(focus = false) {
   const [id, group, title, tech, why, , tests, links = []] = lessons[selected];
   const guide = walkthroughs[id];
-  const sources = [...links, ...(extraLinks[id] ?? [])];
+  const sources = links;
+  const { minutes, kind } = lessonMeta[id];
   const article = $('lesson');
   const header = el('p', modules[group][0] + ' / УРОК ' + String(selected + 1).padStart(2,'0'), 'eyebrow');
-  article.replaceChildren(header, el('h2', title), el('p', guide.goal, 'lesson-goal'),
+  const badges = el('div', '', 'lesson-badges');
+  badges.append(el('span', kind), el('span', '≈ ' + minutes + ' мин'));
+  article.replaceChildren(header, el('h2', title), badges, el('p', guide.goal, 'lesson-goal'),
     section('Перед началом', el('p', guide.before)),
     section('Что используем и зачем', list([tech, why], 'ul')),
     section('Делаем по шагам', stepList(guide.steps)),
