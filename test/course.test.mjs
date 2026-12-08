@@ -27,3 +27,14 @@ test('Corrupt, stale or denied storage does not break rendering', () => {
   assert.deepEqual(readProgress({getItem: denied}, ids), {completed:[]});
   assert.equal(writeProgress({setItem: denied}, {completed: ['repo']}), false);
 });
+
+import { walkthroughs } from '../site/walkthroughs.mjs';
+test('Every lesson has a walkthrough, checkpoints and at least one concrete example or command', () => {
+  assert.deepEqual(Object.keys(walkthroughs), ids);
+  for (const [id, guide] of Object.entries(walkthroughs)) {
+    assert.ok(guide.before && guide.goal && guide.result && guide.troubleshoot && guide.practice, id);
+    assert.ok(guide.steps.length >= 4, id);
+    assert.ok(guide.steps.every(step => step.title && step.text), id);
+    assert.ok(guide.steps.some(step => step.code), id);
+  }
+});

@@ -1,4 +1,5 @@
 import { lessons, modules } from './lessons.mjs';
+import { walkthroughs, extraLinks } from './walkthroughs.mjs';
 import { KEY, readProgress, writeProgress } from './progress.mjs';
 
 const ids = lessons.map(([id]) => id);
@@ -60,18 +61,61 @@ function list(entries, type) {
   for (const item of entries) l.append(el('li', item));
   return l;
 }
+function codeExample(code, label) {
+  const figure = el('figure', '', 'example');
+  const caption = el('figcaption', '', 'example-header');
+  const button = el('button', 'Копировать', 'copy');
+  button.type = 'button';
+  const pre = el('pre');
+  pre.tabIndex = 0;
+  pre.append(el('code', code));
+  const status = el('span', '', 'copy-status');
+  status.setAttribute('role', 'status');
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      status.textContent = 'Скопировано';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      pre.focus();
+      status.textContent = 'Код выделен. Нажмите ⌘C.';
+    }
+  });
+  caption.append(el('span', label || 'Пример'), button);
+  figure.append(caption, pre, status);
+  return figure;
+}
+function stepList(steps) {
+  const list = el('ol', '', 'walkthrough');
+  for (const { title, text, code, label } of steps) {
+    const step = el('li');
+    step.append(el('h4', title), el('p', text));
+    if (code) step.append(codeExample(code, label));
+    list.append(step);
+  }
+  return list;
+}
 function renderLesson(focus = false) {
-  const [id, group, title, tech, why, steps, tests, links] = lessons[selected];
+  const [id, group, title, tech, why, , tests, links = []] = lessons[selected];
+  const guide = walkthroughs[id];
+  const sources = [...links, ...(extraLinks[id] ?? [])];
   const article = $('lesson');
   const header = el('p', modules[group][0] + ' / УРОК ' + String(selected + 1).padStart(2,'0'), 'eyebrow');
-  article.replaceChildren(header, el('h2', title),
-    section('Технологии и API', el('p', tech)),
-    section('Зачем в нашем сервисе', el('p', why)),
-    section('Практическое задание', list(steps, 'ol')),
-    section('Критерии готовности и проверки', list(tests, 'ul')));
-  if (links) {
+  article.replaceChildren(header, el('h2', title), el('p', guide.goal, 'lesson-goal'),
+    section('Перед началом', el('p', guide.before)),
+    section('Что используем и зачем', list([tech, why], 'ul')),
+    section('Делаем по шагам', stepList(guide.steps)),
+    section('Что должно получиться', el('p', guide.result)),
+    section('Если что-то пошло не так', el('p', guide.troubleshoot)),
+    section('Самостоятельная практика', el('p', guide.practice)),
+    section('Критерии готовности и тесты', list(tests, 'ul')));
+  if (sources.length) {
     const ul = el('ul');
-    for (const [name, url] of links) {
+    for (const [name, url] of sources) {
       const li = el('li');
       const a = el('a', name);
       a.href = url;
